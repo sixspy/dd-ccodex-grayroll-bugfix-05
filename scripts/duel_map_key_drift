@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""gbf05 duel_map_key_drift 无扩展名入口；实现见同名 .py。
+
+既可 ./scripts/duel_map_key_drift 直接执行，也可 python3 scripts/duel_map_key_drift 运行。
+"""
+import os
+import runpy
+
+if __name__ == "__main__":
+    here = os.path.dirname(os.path.abspath(__file__))
+    runpy.run_path(os.path.join(here, "duel_map_key_drift.py"), run_name="__main__")

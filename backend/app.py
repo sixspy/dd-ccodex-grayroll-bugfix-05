@@ -18,6 +18,9 @@ from flags_svc import router as flags_router
 from history_svc import router as history_router
 from kill_svc import router as kill_router
 from locks import router as locks_router
+from map_drift_svc import alias_router as mapping_alias_router
+from map_drift_svc import key_drift_router
+from map_drift_svc import router as map_drift_router
 from overrides_svc import router as overrides_router
 from releases_svc import router as releases_router
 from restore_svc import router as restore_router
@@ -53,6 +56,9 @@ for r in (
     evaluate_router,
     history_router,
     locks_router,
+    map_drift_router,
+    mapping_alias_router,
+    key_drift_router,
     audit_router,
     stubs_router,
 ):

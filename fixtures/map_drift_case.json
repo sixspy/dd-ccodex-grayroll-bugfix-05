@@ -1,0 +1,43 @@
+{
+  "case_id": "gbf05-map-drift-list-stale",
+  "name": "映射已漂列表仍旧",
+  "narrative": "规则页映射键从 old_slot 漂到 new_slot 后，展示层各读面仍 JOIN 旧环境行显示 old_slot，求值按 new_slot 命中新空行读空。埋雷点是展示层缓存未随映射表联迁。",
+  "path": "jia_detect_and_co_migrate_same_txn",
+  "mutex": "映射漂移互斥",
+  "lock_keys": ["map-key-drift", "map-drift"],
+  "old_key": "old_slot",
+  "new_key": "new_slot",
+  "seed": {
+    "environments": [
+      {"code": "old_slot", "title": "映射旧槽", "risk_level": 2},
+      {"code": "new_slot", "title": "映射新槽", "risk_level": 2}
+    ],
+    "flag": {
+      "key": "gbf05.map_key_drift_duel",
+      "title": "映射键漂移决斗",
+      "status": "active"
+    },
+    "official_rule": {"env": "old_slot", "kind": "percent", "percent": 100},
+    "also_hang_off_old_env": ["releases", "change_history"],
+    "key_mapping": {"status": "drifted"}
+  },
+  "red_observations": {
+    "list_rules_env_code": "old_slot",
+    "evaluate_new_key_reason": "no_official_rule",
+    "list_fake_green": "payload 无 mapping.aligned=false 信号，列表把旧映射当已对齐",
+    "race_seed": "两路 rename 均 200（无锁双成）"
+  },
+  "green_expectations": {
+    "repair_endpoint": "POST /api/map-drift/repair",
+    "same_transaction_tables": [
+      "flag_rules", "releases", "overrides", "rule_shadows", "release_shadows",
+      "kill_events", "kill_shadows", "change_history", "rollout_schedules"
+    ],
+    "list_env_code_after": "new_slot",
+    "evaluate_new_key_reason_after": "rule",
+    "list_and_eval_same_source": true,
+    "race": "恰好一路 200，败方 409 且正式区零增",
+    "loser_formal_zero_increment": true
+  },
+  "surfaces": ["rules", "evaluate", "history", "releases", "dashboard"]
+}

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header
 
 from auth import current_user
 from db import connect
+from map_drift_svc import alignment_snapshot, detect_drift
 from models import FLAG_STATUS_LABEL
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -36,6 +37,9 @@ def dashboard(authorization: str | None = Header(default=None)):
                 "SELECT id, action, detail, actor, created_at FROM change_history ORDER BY id DESC LIMIT 8"
             ).fetchall()
         ]
+        # gbf05 总览映射键对齐卡：与其余四读面共用 detect_drift 同源结论
+        map_drift = alignment_snapshot(conn)
+        map_drift["pairs"] = detect_drift(conn)["pairs"]
     return {
         "flags": flags,
         "active": active,
@@ -45,4 +49,8 @@ def dashboard(authorization: str | None = Header(default=None)):
         "active_overrides": overrides,
         "by_status": by_status,
         "recent": recent,
+        "map_drift": map_drift,
+        # 同源别名，便于不同读面按 mapping.aligned 取同一结论
+        "mapping": map_drift,
+        "mapping_aligned": map_drift["aligned"],
     }

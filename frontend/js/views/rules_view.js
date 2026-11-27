@@ -1,13 +1,17 @@
 import { api } from "../api.js";
+import { MapDriftBanner } from "../map_drift_banner.js";
 const { ref, onMounted } = Vue;
 export const RulesView = {
+  components: { MapDriftBanner },
   setup() {
     const official = ref([]); const shadows = ref([]);
+    const mapping = ref({ aligned: true });
     const form = ref({ flag_id: 3, env_id: 2, kind: "percent", percent: 10, cohort_id: null });
     const err = ref(""); const msg = ref("");
     async function reload() {
       const res = await api("/api/rules");
       official.value = res.official || []; shadows.value = res.shadows || [];
+      mapping.value = res.mapping || { aligned: true };
     }
     async function shadowBind() {
       err.value = ""; msg.value = "";
@@ -23,10 +27,11 @@ export const RulesView = {
       catch (e) { err.value = e.message || String(e); }
     }
     onMounted(reload);
-    return { official, shadows, form, err, msg, shadowBind, promote, reload };
+    return { official, shadows, mapping, form, err, msg, shadowBind, promote, reload };
   },
   template: `
   <div class="grid">
+    <map-drift-banner @repaired="reload" />
     <div class="panel span-5">
       <h2>影子绑定（乙）</h2>
       <p class="hint">只写影子草案，正式规则升正前零改。</p>
@@ -41,11 +46,14 @@ export const RulesView = {
       <div class="err" v-if="err">{{ err }}</div>
     </div>
     <div class="panel span-7">
-      <h2>正式规则</h2>
-      <table><thead><tr><th>开关</th><th>环境</th><th>类型</th><th>%</th><th>版本</th></tr></thead>
+      <h2>正式规则 <span class="pill" :class="mapping.aligned ? '' : 'danger'">{{ mapping.aligned ? '映射同源' : '旧键漂移' }}</span></h2>
+      <table><thead><tr><th>开关</th><th>环境(同源键)</th><th>键态</th><th>类型</th><th>%</th><th>版本</th></tr></thead>
       <tbody>
         <tr v-for="r in official" :key="r.id">
-          <td>{{ r.flag_key }}</td><td>{{ r.env_code }}</td><td>{{ r.kind }}</td><td>{{ r.percent }}</td><td>v{{ r.version }}</td>
+          <td>{{ r.flag_key }}</td>
+          <td><code>{{ r.canonical_env_code || r.env_code }}</code></td>
+          <td><span class="pill danger" v-if="r.mapping_stale">仍挂旧键</span><span class="pill" v-else>当前</span></td>
+          <td>{{ r.kind }}</td><td>{{ r.percent }}</td><td>v{{ r.version }}</td>
         </tr>
       </tbody></table>
       <h2 style="margin-top:1rem">影子草案</h2>

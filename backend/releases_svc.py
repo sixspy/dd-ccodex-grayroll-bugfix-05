@@ -10,6 +10,7 @@ from audit_svc import write_audit, write_history
 from auth import current_user, require_writer
 from db import connect
 from locks import acquire, release
+from map_drift_svc import alignment_snapshot
 from policies import assert_flag_publishable, assert_not_killed_or_allow_kill, describe_path
 from validators import require_int, require_percent, require_rule_kind, require_str
 
@@ -44,7 +45,13 @@ def list_releases(authorization: str | None = Header(default=None)):
             ).fetchall()
         ]
         shadows = [dict(r) for r in conn.execute("SELECT * FROM release_shadows ORDER BY id DESC").fetchall()]
-    return {"official": official, "shadows": shadows}
+        mapping = alignment_snapshot(conn)
+    for r in official:
+        r["canonical_env_code"] = r.get("env_code")
+    return {
+        "official": official, "shadows": shadows, "mapping": mapping,
+        "aligned": mapping["aligned"], "mapping_aligned": mapping["aligned"],
+    }
 
 
 @router.post("/publish")

@@ -10,6 +10,7 @@ from audit_svc import write_audit, write_history
 from auth import current_user, require_writer
 from db import connect
 from locks import acquire, release
+from map_drift_svc import alignment_snapshot, stale_env_ids
 from policies import assert_flag_publishable, assert_not_killed_or_allow_kill, describe_path
 from validators import require_int, require_percent, require_rule_kind
 
@@ -47,7 +48,16 @@ def list_rules(authorization: str | None = Header(default=None)):
                 "SELECT * FROM rule_shadows ORDER BY id DESC"
             ).fetchall()
         ]
-    return {"official": official, "shadows": shadows}
+        # gbf05：列表不再把挂旧映射键的行冒充已对齐（展示层与映射表同源联查）
+        stale_ids = stale_env_ids(conn)
+        mapping = alignment_snapshot(conn)
+    for r in official:
+        r["canonical_env_code"] = r.get("env_code")
+        r["mapping_stale"] = r["env_id"] in stale_ids
+    return {
+        "official": official, "shadows": shadows, "mapping": mapping,
+        "aligned": mapping["aligned"], "mapping_aligned": mapping["aligned"],
+    }
 
 
 @router.post("/shadow-bind")

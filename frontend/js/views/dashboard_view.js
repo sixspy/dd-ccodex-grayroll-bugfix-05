@@ -1,6 +1,8 @@
 import { api } from "../api.js";
+import { MapDriftBanner } from "../map_drift_banner.js";
 const { ref, onMounted } = Vue;
 export const DashboardView = {
+  components: { MapDriftBanner },
   setup() {
     const data = ref(null); const health = ref(null); const err = ref("");
     async function reload() {
@@ -15,14 +17,24 @@ export const DashboardView = {
   },
   template: `
   <div class="grid">
+    <map-drift-banner @repaired="reload" />
     <div class="panel span-12">
       <h2>发布控制台</h2>
       <p class="muted">{{ health && health.skeleton }}</p>
       <div class="err" v-if="err">{{ err }}</div>
     </div>
-    <div class="panel span-4" v-if="data"><div class="muted">开关数</div><p class="stat">{{ data.flags }}</p></div>
-    <div class="panel span-4" v-if="data"><div class="muted">已生效</div><p class="stat">{{ data.active }}</p></div>
-    <div class="panel span-4" v-if="data"><div class="muted">开放影子</div><p class="stat">{{ data.open_shadows }}</p></div>
+    <div class="panel span-3" v-if="data"><div class="muted">开关数</div><p class="stat">{{ data.flags }}</p></div>
+    <div class="panel span-3" v-if="data"><div class="muted">已生效</div><p class="stat">{{ data.active }}</p></div>
+    <div class="panel span-3" v-if="data"><div class="muted">已熔断</div><p class="stat danger">{{ data.killed }}</p></div>
+    <div class="panel span-3" v-if="data?.map_drift">
+      <div class="muted">映射键同源</div>
+      <p class="stat" :class="data.map_drift.aligned ? '' : 'danger'">
+        {{ data.map_drift.aligned ? '已对齐' : ('漂移 ' + data.map_drift.drift_pairs) }}
+      </p>
+      <span class="pill" :class="data.map_drift.aligned ? '' : 'danger'">
+        {{ data.map_drift.formal_on_old_key ? data.map_drift.formal_on_old_key + ' 条正式规则挂旧键' : '列表与求值同源' }}
+      </span>
+    </div>
     <div class="panel span-6" v-if="data">
       <h2>状态分布</h2>
       <table><thead><tr><th>状态</th><th>数量</th></tr></thead>

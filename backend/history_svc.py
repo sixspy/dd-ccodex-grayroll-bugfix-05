@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header
 
 from auth import current_user
 from db import connect
+from map_drift_svc import alignment_snapshot
 
 router = APIRouter(prefix="/api/history", tags=["history"])
 
@@ -27,4 +28,11 @@ def list_history(authorization: str | None = Header(default=None), limit: int = 
                 (limit,),
             ).fetchall()
         ]
-    return {"items": rows}
+        mapping = alignment_snapshot(conn)
+    # 联迁后 LEFT JOIN 得到的 env_code 即规范映射键；显式给前端一个同源字段
+    for r in rows:
+        r["canonical_env_code"] = r.get("env_code")
+    return {
+        "items": rows, "mapping": mapping,
+        "aligned": mapping["aligned"], "mapping_aligned": mapping["aligned"],
+    }

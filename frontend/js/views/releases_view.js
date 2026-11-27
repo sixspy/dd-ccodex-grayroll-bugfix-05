@@ -1,8 +1,11 @@
 import { api } from "../api.js";
+import { MapDriftBanner } from "../map_drift_banner.js";
 const { ref, onMounted } = Vue;
 export const ReleasesView = {
+  components: { MapDriftBanner },
   setup() {
     const official = ref([]); const shadows = ref([]);
+    const mapping = ref({ aligned: true });
     const form = ref({
       flag_id: 3, env_id: 1, kind: "percent", percent: 30, cohort_id: null,
       summary: "开发环境三成灰度试跑", use_shadow: false,
@@ -11,6 +14,7 @@ export const ReleasesView = {
     async function reload() {
       const res = await api("/api/releases");
       official.value = res.official || []; shadows.value = res.shadows || [];
+      mapping.value = res.mapping || { aligned: true };
     }
     async function publish() {
       err.value = ""; msg.value = "";
@@ -26,10 +30,11 @@ export const ReleasesView = {
       catch (e) { err.value = e.message || String(e); }
     }
     onMounted(reload);
-    return { official, shadows, form, err, msg, publish, promote, reload };
+    return { official, shadows, mapping, form, err, msg, publish, promote, reload };
   },
   template: `
   <div class="grid">
+    <map-drift-banner @repaired="reload" />
     <div class="panel span-5">
       <h2>发布生效</h2>
       <p class="hint">默认甲路径：同事务写正式配置并升版本。勾选影子则走乙路径。</p>
@@ -46,11 +51,13 @@ export const ReleasesView = {
       <div class="err" v-if="err">{{ err }}</div>
     </div>
     <div class="panel span-7">
-      <h2>正式发布</h2>
-      <table><thead><tr><th>开关</th><th>环境</th><th>版本</th><th>说明</th></tr></thead>
+      <h2>正式发布
+        <span class="pill" :class="mapping.aligned ? '' : 'danger'">{{ mapping.aligned ? '映射同源' : '旧键漂移' }}</span>
+      </h2>
+      <table><thead><tr><th>开关</th><th>环境(同源键)</th><th>版本</th><th>说明</th></tr></thead>
       <tbody>
         <tr v-for="r in official" :key="r.id">
-          <td>{{ r.flag_key }}</td><td>{{ r.env_code }}</td><td>v{{ r.version }}</td><td>{{ r.summary }}</td>
+          <td>{{ r.flag_key }}</td><td><code>{{ r.canonical_env_code || r.env_code }}</code></td><td>v{{ r.version }}</td><td>{{ r.summary }}</td>
         </tr>
       </tbody></table>
       <h2 style="margin-top:1rem">影子发布</h2>

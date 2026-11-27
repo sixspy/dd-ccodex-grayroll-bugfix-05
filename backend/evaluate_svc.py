@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from auth import current_user
 from db import connect
+from map_drift_svc import alignment_snapshot
 from policies import combine_rule, eval_percent
 from validators import require_str
 
@@ -18,6 +19,29 @@ class EvalIn(BaseModel):
     subject_key: str
 
 
+def _resolve_env(conn, env_code: str):
+    """按映射键解析环境；精确键缺失时沿已联迁台账 old_key -> new_key 溯源。"""
+    env = conn.execute("SELECT * FROM environments WHERE code=?", (env_code,)).fetchone()
+    redirect = None
+    if env is None:
+        km = conn.execute(
+            "SELECT * FROM key_mappings WHERE domain='env_code' AND old_key=? "
+            "AND status='committed' ORDER BY id DESC LIMIT 1",
+            (env_code,),
+        ).fetchone() if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='key_mappings'"
+        ).fetchone() else None
+        if km:
+            target = km["new_ref_id"]
+            env = conn.execute("SELECT * FROM environments WHERE id=?", (target,)).fetchone() \
+                if target else conn.execute(
+                    "SELECT * FROM environments WHERE code=?", (km["new_key"],)
+                ).fetchone()
+            if env:
+                redirect = {"from_key": env_code, "to_key": env["code"], "ticket_key": km["ticket_key"]}
+    return env, redirect
+
+
 @router.post("")
 def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
     current_user(authorization)
@@ -28,9 +52,15 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
         fl = conn.execute("SELECT * FROM flags WHERE key=?", (flag_key,)).fetchone()
         if not fl:
             raise HTTPException(404, detail="开关不存在")
-        env = conn.execute("SELECT * FROM environments WHERE code=?", (env_code,)).fetchone()
+        env, redirect = _resolve_env(conn, env_code)
         if not env:
             raise HTTPException(404, detail="环境不存在")
+        mapping = alignment_snapshot(conn)
+        source_meta = {
+            "canonical_env_code": env["code"],
+            "mapping_aligned": mapping["aligned"],
+            "mapping_redirect": redirect,
+        }
         if fl["status"] == "killed":
             return {
                 "enabled": False,
@@ -38,6 +68,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
                 "flag_key": flag_key,
                 "env_code": env_code,
                 "subject_key": subject,
+                **source_meta,
             }
         if fl["status"] == "archived":
             return {
@@ -46,6 +77,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
                 "flag_key": flag_key,
                 "env_code": env_code,
                 "subject_key": subject,
+                **source_meta,
             }
         ov = conn.execute(
             "SELECT * FROM overrides WHERE flag_id=? AND env_id=? AND subject_key=? AND active=1",
@@ -60,6 +92,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
                 "env_code": env_code,
                 "subject_key": subject,
                 "version": None,
+                **source_meta,
             }
         rule = conn.execute(
             "SELECT * FROM flag_rules WHERE flag_id=? AND env_id=? AND official=1",
@@ -72,6 +105,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
                 "flag_key": flag_key,
                 "env_code": env_code,
                 "subject_key": subject,
+                **source_meta,
             }
         percent_hit = eval_percent(subject, int(rule["percent"]), flag_key)
         cohort_hit = False
@@ -94,6 +128,7 @@ def evaluate(body: EvalIn, authorization: str | None = Header(default=None)):
             "flag_key": flag_key,
             "env_code": env_code,
             "subject_key": subject,
+            **source_meta,
         }
 
 
@@ -119,4 +154,8 @@ def eval_board(authorization: str | None = Header(default=None)):
             dict(x)
             for x in conn.execute("SELECT status, COUNT(*) c FROM flags GROUP BY status").fetchall()
         ]
-    return {"rules": rows, "by_status": by_status}
+        mapping = alignment_snapshot(conn)
+    return {
+        "rules": rows, "by_status": by_status, "mapping": mapping,
+        "aligned": mapping["aligned"], "mapping_aligned": mapping["aligned"],
+    }

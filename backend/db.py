@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 
@@ -9,7 +10,8 @@ from models import DOMAIN, PRODUCT_NAME, SKELETON, SUB_DIRECTION, USERS
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
-DB_PATH = DATA / "app.db"
+# gbf05：允许决斗脚本/隔离环境用 GRAYROLL_DB 指向独立账库
+DB_PATH = Path(os.environ.get("GRAYROLL_DB", str(DATA / "app.db")))
 FIXTURES = ROOT / "fixtures"
 FRONTEND = ROOT / "frontend"
 
@@ -154,7 +156,36 @@ CREATE TABLE IF NOT EXISTS audit_log(
 CREATE TABLE IF NOT EXISTS row_locks(
   lock_key TEXT PRIMARY KEY,
   holder TEXT NOT NULL,
+  token TEXT,
   expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS key_mappings(
+  id INTEGER PRIMARY KEY,
+  domain TEXT NOT NULL DEFAULT 'env_code',
+  old_key TEXT NOT NULL,
+  new_key TEXT NOT NULL,
+  old_ref_id INTEGER,
+  new_ref_id INTEGER,
+  scope_key TEXT NOT NULL DEFAULT 'global',
+  status TEXT NOT NULL DEFAULT 'drifted',
+  ticket_key TEXT,
+  actor TEXT NOT NULL DEFAULT '',
+  migrated_json TEXT NOT NULL DEFAULT '{}',
+  created_at REAL NOT NULL,
+  resolved_at REAL
+);
+CREATE TABLE IF NOT EXISTS map_drift_tickets(
+  id INTEGER PRIMARY KEY,
+  ticket_key TEXT UNIQUE NOT NULL,
+  domain TEXT NOT NULL DEFAULT 'env_code',
+  old_key TEXT NOT NULL,
+  new_key TEXT NOT NULL,
+  old_ref_id INTEGER,
+  new_ref_id INTEGER,
+  winner TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'committed',
+  report_json TEXT NOT NULL DEFAULT '{}',
+  created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS contention_marks(
   id INTEGER PRIMARY KEY,
@@ -282,5 +313,9 @@ def seed(conn: sqlite3.Connection) -> None:
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        # 轻量迁移：旧账库的 row_locks 没有持有者令牌，补列以支持败方判定
+        lock_cols = [r[1] for r in conn.execute("PRAGMA table_info(row_locks)").fetchall()]
+        if "token" not in lock_cols:
+            conn.execute("ALTER TABLE row_locks ADD COLUMN token TEXT")
         seed(conn)
         conn.commit()
